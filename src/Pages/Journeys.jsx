@@ -261,39 +261,199 @@ export default function Journeys() {
     return months;
   }, []);
 
-  const handleExportExcel = useCallback(() => {
-    const base = (axiosClient.defaults.baseURL || "").replace(/\/+$/, "");
-    const p = queryString();
-    const url = `${base}/Journey/download_filtered_journeys?${p.toString()}`;
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "";
-    a.style.display = "none";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    showToast?.("Download started — check your browser's downloads", "info");
-  }, [queryString, showToast]);
+  // const handleExportExcel = useCallback(() => {
+  //   const base = (axiosClient.defaults.baseURL || "").replace(/\/+$/, "");
+  //   const p = queryString();
+  //   const url = `${base}/Journey/download_filtered_journeys?${p.toString()}`;
+  //   const a = document.createElement("a");
+  //   a.href = url;
+  //   a.download = "";
+  //   a.style.display = "none";
+  //   document.body.appendChild(a);
+  //   a.click();
+  //   a.remove();
+  //   showToast?.("Download started — check your browser's downloads", "info");
+  // }, [queryString, showToast]);
 
-  const handleQuickMonthDownload = useCallback((startDate, endDate, label) => {
-    setMonthMenuAnchor(null);
-    const base = (axiosClient.defaults.baseURL || "").replace(/\/+$/, "");
-    const p = new URLSearchParams();
-    p.set("startDate", startDate);
-    p.set("endDate", endDate);
-    // preserve any active transport / user filters
-    if (applied.transportType) p.set("transportType", applied.transportType);
-    if (applied.userId) p.set("userId", applied.userId);
-    const url = `${base}/Journey/download_filtered_journeys?${p.toString()}`;
+const handleExportExcel = useCallback(async () => {
+  try {
+    const p = queryString();
+
+    const response = await axiosClient.get(
+      `/Journey/download_filtered_journeys?${p.toString()}`,
+      { responseType: "blob" }
+    );
+
+    const contentType = response.headers["content-type"] || "";
+    if (
+      !contentType.includes("spreadsheet") &&
+      !contentType.includes("octet-stream") &&
+      !contentType.includes("excel") &&
+      !contentType.includes("csv")
+    ) {
+      const text = await response.data.text();
+      console.error("Server returned non-file response:", text);
+      showToast?.("No data found for selected filters", "warning");
+      return;
+    }
+
+    // FIX: Use real filename + extension from server (may be .csv or .xlsx)
+    let fileName = `journey_report_${applied.startDate}_to_${applied.endDate}`;
+    const disposition = response.headers["content-disposition"];
+    if (disposition) {
+      const match = disposition.match(
+        /filename\*?=(?:UTF-8'')?["']?([^"';\n]+)["']?/i
+      );
+      if (match && match[1]) {
+        fileName = decodeURIComponent(match[1]);
+      }
+    } else {
+      const ext = contentType.includes("csv") ? "csv" : "xlsx";
+      fileName = `${fileName}.${ext}`;
+    }
+
+    const blob = new Blob([response.data], { type: contentType });
+    const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "";
-    a.style.display = "none";
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    showToast?.(`Downloading ${label} data…`, "info");
-  }, [applied.transportType, applied.userId, showToast]);
+    window.URL.revokeObjectURL(url);
+
+    showToast?.("Report downloaded successfully", "success");
+  } catch (error) {
+    console.error("Excel download failed:", error);
+
+    if (error.response?.data instanceof Blob) {
+      try {
+        const text = await error.response.data.text();
+        const parsed = JSON.parse(text);
+        const msg = parsed?.message || text;
+        console.error("Server error detail:", msg);
+        if (error.response.status === 404) {
+          showToast?.("No data found for selected date range", "warning");
+          return;
+        }
+      } catch (e) {
+        console.error("Failed to parse error response:", e.toString());
+        showToast?.(e.toString(), "error");
+      }
+    }
+
+    if (error.response?.status === 401) {
+      showToast?.("Session expired. Please log in again.", "error");
+    } else if (error.response?.status === 404) {
+      showToast?.("No data found for selected date range", "warning");
+    } else {
+      showToast?.("Failed to download report", "error");
+    }
+  }
+}, [queryString, applied, showToast]);
+  // const handleQuickMonthDownload = useCallback((startDate, endDate, label) => {
+  //   setMonthMenuAnchor(null);
+  //   const base = (axiosClient.defaults.baseURL || "").replace(/\/+$/, "");
+  //   const p = new URLSearchParams();
+  //   p.set("startDate", startDate);
+  //   p.set("endDate", endDate);
+  //   // preserve any active transport / user filters
+  //   if (applied.transportType) p.set("transportType", applied.transportType);
+  //   if (applied.userId) p.set("userId", applied.userId);
+  //   const url = `${base}/Journey/download_filtered_journeys?${p.toString()}`;
+  //   const a = document.createElement("a");
+  //   a.href = url;
+  //   a.download = "";
+  //   a.style.display = "none";
+  //   document.body.appendChild(a);
+  //   a.click();
+  //   a.remove();
+  //   showToast?.(`Downloading ${label} data…`, "info");
+  // }, [applied.transportType, applied.userId, showToast]);
+
+const handleQuickMonthDownload = useCallback(
+  async (startDate, endDate, label) => {
+    setMonthMenuAnchor(null);
+    try {
+      const p = new URLSearchParams();
+      p.set("startDate", startDate);
+      p.set("endDate", endDate);
+      if (applied.transportType) p.set("transportType", applied.transportType);
+      if (applied.userId) p.set("userId", applied.userId);
+
+      const response = await axiosClient.get(
+        `/Journey/download_filtered_journeys?${p.toString()}`,
+        { responseType: "blob" }
+      );
+
+      const contentType = response.headers["content-type"] || "";
+      if (
+        !contentType.includes("spreadsheet") &&
+        !contentType.includes("octet-stream") &&
+        !contentType.includes("excel") &&
+        !contentType.includes("csv")
+      ) {
+        const text = await response.data.text();
+        console.error("Server returned non-file response:", text);
+        showToast?.(`No data found for ${label}`, "warning");
+        return;
+      }
+
+      // FIX: Use real filename + extension from server (may be .csv or .xlsx)
+      let fileName = `journey_${label.replace(/\s+/g, "_")}`;
+      const disposition = response.headers["content-disposition"];
+      if (disposition) {
+        const match = disposition.match(
+          /filename\*?=(?:UTF-8'')?["']?([^"';\n]+)["']?/i
+        );
+        if (match && match[1]) {
+          fileName = decodeURIComponent(match[1]);
+        }
+      } else {
+        const ext = contentType.includes("csv") ? "csv" : "xlsx";
+        fileName = `${fileName}.${ext}`;
+      }
+
+      const blob = new Blob([response.data], { type: contentType });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+
+      showToast?.(`Downloaded ${label} data successfully`, "success");
+    } catch (error) {
+      console.error("Monthly download failed:", error);
+
+      if (error.response?.data instanceof Blob) {
+        try {
+          const text = await error.response.data.text();
+          const parsed = JSON.parse(text);
+          console.error("Server error detail:", parsed?.message || text);
+          if (error.response.status === 404) {
+            showToast?.(`No data found for ${label}`, "warning");
+            return;
+          }
+        } catch (e) {
+          console.error("Failed to parse error response:", e.toString());
+          showToast?.(e.toString(), "error");
+        }
+      }
+
+      if (error.response?.status === 401) {
+        showToast?.("Session expired. Please log in again.", "error");
+      } else if (error.response?.status === 404) {
+        showToast?.(`No data found for ${label}`, "warning");
+      } else {
+        showToast?.(`Failed to download ${label} report`, "error");
+      }
+    }
+  },
+  [applied.transportType, applied.userId, showToast]
+);
 
   return (
     <Box>

@@ -6,7 +6,7 @@ import Sidebar, { DRAWER_WIDTH } from "./Sidebar";
 import Topbar from "./Topbar";
 
 // This is the shell every protected page renders inside.
-// It owns the mobile drawer open/close state.
+// It owns the mobile drawer open/close state.  
 export default function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
