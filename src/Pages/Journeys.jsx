@@ -5,6 +5,7 @@ import Chip from "@mui/material/Chip";
 import Menu from "@mui/material/Menu";
 import Stack from "@mui/material/Stack";
 import Button from "@mui/material/Button";
+import Tooltip from "@mui/material/Tooltip";
 import IconButton from "@mui/material/IconButton";
 import MenuItem from "@mui/material/MenuItem";
 import Typography from "@mui/material/Typography";
@@ -13,6 +14,7 @@ import InputAdornment from "@mui/material/InputAdornment";
 import CircularProgress from "@mui/material/CircularProgress";
 import SearchIcon from "@mui/icons-material/Search";
 import MapIcon from "@mui/icons-material/Map";
+import VisibilityIcon from "@mui/icons-material/Visibility";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import InboxIcon from "@mui/icons-material/Inbox";
@@ -20,6 +22,7 @@ import { DataGrid, GridOverlay } from "@mui/x-data-grid";
 
 import { useToast } from "../SharedResources/ToastProvider";
 import axiosClient from "../Axios/axiosClient";
+import JourneyRouteDialog, { canViewRoute } from "./JourneyRouteDialog";
 
 const PRIMARY = "rgb(15, 97, 171)";
 const blueBtn = { backgroundColor: PRIMARY, "&:hover": { backgroundColor: "rgb(11,78,138)" } };
@@ -110,6 +113,7 @@ const COLUMNS = [
   { field: "end_journey_date", headerName: "End Date", minWidth: 150 },
   { field: "start_address", headerName: "Start Address", minWidth: 220, sortable: false },
   { field: "end_address", headerName: "End Address", minWidth: 220, sortable: false },
+  // "View Route" column is injected right here (after End Address) inside the component
   { field: "employee_NTID", headerName: "Employee NTID", minWidth: 130 },
   { field: "manager_email", headerName: "Manager Email", minWidth: 200, sortable: false },
   { field: "employee_gender", headerName: "Gender", minWidth: 100, sortable: false },
@@ -146,6 +150,12 @@ export default function Journeys() {
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 100 });
   const [sortModel, setSortModel] = useState([{ field: "created_at", sort: "desc" }]);
   const [monthMenuAnchor, setMonthMenuAnchor] = useState(null);
+
+  // route viewer dialog
+  const [routeRow, setRouteRow] = useState(null);
+  const [routeOpen, setRouteOpen] = useState(false);
+  const openRoute = useCallback((row) => { setRouteRow(row); setRouteOpen(true); }, []);
+  const closeRoute = useCallback(() => setRouteOpen(false), []);
 
   // user dropdown (once)
   useEffect(() => {
@@ -239,7 +249,25 @@ export default function Journeys() {
     return c;
   }, [applied, userName]);
 
-  const columns = useMemo(() => COLUMNS, []);
+  // Same columns + "View Route" eye button inserted after End Address
+  const columns = useMemo(() => {
+    const routeCol = {
+      field: "__route", headerName: "View Route", width: 110, sortable: false, filterable: false,
+      disableColumnMenu: true, align: "center", headerAlign: "center",
+      renderCell: (p) => (canViewRoute(p.row) ? (
+        <Tooltip title="View journey route">
+          <IconButton size="small" color="primary"
+            onClick={(e) => { e.stopPropagation(); openRoute(p.row); }}>
+            <VisibilityIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      ) : "—"),
+    };
+    const idx = COLUMNS.findIndex((c) => c.field === "end_address");
+    return idx === -1
+      ? [...COLUMNS, routeCol]
+      : [...COLUMNS.slice(0, idx + 1), routeCol, ...COLUMNS.slice(idx + 1)];
+  }, [openRoute]);
 
   // past 6 complete months (1st → last day)
   const past6Months = useMemo(() => {
@@ -569,6 +597,8 @@ const handleQuickMonthDownload = useCallback(
           />
         </Box>
       </Card>
+
+      <JourneyRouteDialog open={routeOpen} row={routeRow} onClose={closeRoute} />
     </Box>
   );
 }

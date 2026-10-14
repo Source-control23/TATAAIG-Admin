@@ -7,7 +7,7 @@ import router from "./SharedResources/router";
 import ErrorBoundary from "./SharedResources/ErrorBoundary";
 import { ToastProvider } from "./SharedResources/ToastProvider";
 import { ConfirmProvider } from "./SharedResources/ConfirmProvider";
-
+ 
 // Provider order matters:
 //  ThemeProvider   -> gives every component the Google/Material styling
 //  CssBaseline     -> resets browser default styles

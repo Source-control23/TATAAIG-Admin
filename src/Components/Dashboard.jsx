@@ -414,7 +414,7 @@ function ServerGrid({ endpoint, baseParams, columns, rowId }) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPm((p) => (p.page === 0 ? p : { ...p, page: 0 }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   useEffect(() => {
@@ -1045,7 +1045,7 @@ export default function Dashboard() {
                   <Box sx={{ position: "relative" }}>
                   <PieChart height={280} series={[{ data: modeSeries, innerRadius: 60, paddingAngle: 2, cornerRadius: 4 }]} />
                     <Box sx={{marginRight: 10, position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-                      <Typography variant="h4" sx={{ lineHeight: 1 }} sx= {{}}>
+                      <Typography variant="h4" sx={{ lineHeight: 1 }}>
                         {totalJ.toLocaleString()}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
