@@ -42,12 +42,13 @@ export const getStartEnd = (r) => {
 export const canViewRoute = (r) => {
   if (String(r?.mode_of_transport ?? "").trim().toUpperCase() !== "PRIVATE") return false;
   const { start, end } = getStartEnd(r);
-  return Boolean(start && end);
+  if (start && end) return true;
+  return parsePolyline(getRawPolyline(r)).length >= 2;   // route alone is enough
 };
 
 // Whatever key the API ends up using for the route
 const getRawPolyline = (r) =>
-  r?.polyline ?? r?.Polyline ?? r?.route_polyline ?? r?.journey_polyline ?? null;
+  r?.poly_line ?? r?.Polyline ?? r?.route_polyline ?? r?.journey_polyline ?? null;
 
 // Google encoded polyline → [[lat, lng], ...]
 function decodePolyline(str, precision = 5) {
@@ -90,8 +91,8 @@ export function parsePolyline(raw) {
   if (typeof v === "string") {
     const s = v.trim();
     if (!s) return [];
-    if (s.startsWith("[") || s.startsWith("{")) {
-      try { v = JSON.parse(s); } catch { return []; }
+           if (s.startsWith("[") || s.startsWith("{")) {
+      try { v = JSON.parse(s); } catch { v = decodePolyline(s); }   // not JSON → encoded polyline
     } else if (/^[-\d.,;|\s]+$/.test(s)) {
       v = s.split(/[;|]/).map((pair) => pair.split(","));
     } else {
@@ -166,9 +167,15 @@ export default function JourneyRouteDialog({ open, row, onClose }) {
   const mapRef = useRef(null);
   const boundsRef = useRef(null);
 
-  const { start, end } = useMemo(() => getStartEnd(row), [row]);
-  const path = useMemo(() => parsePolyline(getRawPolyline(row)), [row]);
+    const path = useMemo(() => parsePolyline(getRawPolyline(row)), [row]);
   const hasPath = path.length >= 2;
+  const { start, end } = useMemo(() => {
+    const se = getStartEnd(row);
+    return {
+      start: se.start ?? (hasPath ? path[0] : null),
+      end: se.end ?? (hasPath ? path[path.length - 1] : null),
+    };
+  }, [row, path, hasPath]);
 
   useEffect(() => {
     if (!open || !container || !start || !end) return undefined;
